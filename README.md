@@ -16,17 +16,18 @@ React (Vite) app with Supabase login.
 
 **Database:** run `supabase/counseller_profiles.sql` once in the SQL Editor. It links profiles to logins, sets who can
 read and edit them, and creates the photo bucket.
+Then run `supabase/claim_counsellor_signup.sql` once, so Google sign-ups here go to `counseller_profiles` only.
 
 **Authentication > URL Configuration**
-- Site URL: `http://localhost:3000`
-- Redirect URLs: `http://localhost:3000/**` (add your live domain the same way when you deploy)
+- Site URL: leave it as it is; FirstSkill uses the same project
+- Redirect URLs: `http://localhost:3000/**` and `https://counseller.firstskill.in/**`
 
 **Authentication > Sign In / Providers > Google**
 1. In Google Cloud Console, create an OAuth client of type "Web application".
 2. Add `https://<project>.supabase.co/auth/v1/callback` as an authorised redirect URI.
 3. Paste the client ID and secret into the Supabase Google provider and enable it.
 
-When deploying, send every path to `index.html` so deep links work.
+When deploying, send every path to `index.html` so deep links and `/auth/callback` work. `vercel.json` does this on Vercel.
 
 ## Where things are
 

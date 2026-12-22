@@ -15,12 +15,21 @@ const explain = (error) => {
   return error.message || "Couldn't reach the server. Try again.";
 };
 
+// A new profile, not filled in yet and not skipped. The database trigger creates the row at
+// sign-up, so "the row was missing" can't tell us whether this is the first visit.
+const welcomeKey = (user) => `counsellor-erp:welcomed:${user.id}`;
+const needsWelcome = (user, row) => !row.qualification && !row.bio && !localStorage.getItem(welcomeKey(user));
+
 async function loadOrCreate(user) {
   const find = () => supabase.from(TABLE).select('*').eq('user_id', user.id).maybeSingle();
   const found = await find();
   if (found.error) throw found.error;
-  if (found.data) return { row: found.data, created: false };
-  // First login after signing up, by email or Google.
+  if (found.data) return found.data;
+  // handle_new_user() makes the row for email sign-ups. Google can't send signup_source, so a new
+  // Google account is moved here from user_profiles (supabase/claim_counsellor_signup.sql).
+  const claimed = await supabase.rpc('claim_counsellor_signup');
+  if (claimed.error && claimed.error.code !== 'PGRST202') throw claimed.error; // PGRST202: SQL not run yet
+  // Fallback for any other account without a row. It never replaces an existing one.
   const meta = user.user_metadata || {};
   const made = await supabase.from(TABLE).upsert(
     { user_id: user.id, name: meta.full_name || meta.name || user.email.split('@')[0], image_url: meta.avatar_url || null },
@@ -30,7 +39,7 @@ async function loadOrCreate(user) {
   const again = await find();
   if (again.error) throw again.error;
   if (!again.data) throw new Error("Your profile was created but can't be read back.");
-  return { row: again.data, created: true };
+  return again.data;
 }
 
 export function ProfileProvider({ user, children }) {
@@ -54,7 +63,7 @@ export function ProfileProvider({ user, children }) {
     let alive = true;
     setError('');
     loadOrCreate(user)
-      .then((res) => { if (alive) { apply(res.row); setIsNew(res.created); } })
+      .then((res) => { if (alive) { apply(res); setIsNew(needsWelcome(user, res)); } })
       .catch((e) => { if (alive) setError(explain(e)); });
     return () => { alive = false; };
   }, [user.id, attempt, apply]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -84,6 +93,6 @@ export function ProfileProvider({ user, children }) {
     }
   }, [user.id, row, apply]);
 
-  const value = useMemo(() => ({ row, error, isNew, save, retry: () => setAttempt((n) => n + 1), welcomed: () => setIsNew(false) }), [row, error, isNew, save]);
+  const value = useMemo(() => ({ row, error, isNew, save, retry: () => setAttempt((n) => n + 1), welcomed: () => { localStorage.setItem(welcomeKey(user), '1'); setIsNew(false); } }), [row, error, isNew, save, user.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return <ProfileCtx.Provider value={value}>{children}</ProfileCtx.Provider>;
 }

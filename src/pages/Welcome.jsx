@@ -3,7 +3,7 @@ import ProfileForm from '../components/ProfileForm';
 import { Card } from '../components/ui';
 import { useProfile } from '../data/Profile';
 
-// Shown once, right after a counsellor's profile row is created.
+// Shown to a new counsellor until they fill in their profile or skip.
 export default function Welcome() {
   const { welcomed } = useProfile();
   const navigate = useNavigate();

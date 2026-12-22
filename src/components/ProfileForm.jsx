@@ -119,5 +119,5 @@ export default function ProfileForm({ onSaved, submit = 'Save profile', children
   const { row, error, save, retry } = useProfile();
   if (error) return <div className="stack14"><div className="note bad" role="alert">{error}</div><div className="end">{children}<button className="btn" onClick={retry}>Try again</button></div></div>;
   if (!row) return <p className="empty" role="status">Loading your profile…</p>;
-  return <Editor key={row.id} row={row} save={save} onSaved={onSaved} submit={submit}>{children}</Editor>;
+  return <Editor key={row.user_id} row={row} save={save} onSaved={onSaved} submit={submit}>{children}</Editor>;
 }
