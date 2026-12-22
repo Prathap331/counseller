@@ -28,7 +28,7 @@ export function AuthProvider({ children }) {
     signUp: (name, email, password) => supabase.auth.signUp({
       email,
       password,
-      options: { data: { full_name: name }, emailRedirectTo: `${window.location.origin}/auth/callback` }
+      options: { data: { signup_source: "counsellor",full_name: name }, emailRedirectTo: `${window.location.origin}/auth/callback` }
     }),
     signInWithGoogle: () => supabase.auth.signInWithOAuth({
       provider: 'google',
