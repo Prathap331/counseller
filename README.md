@@ -14,9 +14,11 @@ React (Vite) app with Supabase login.
 
 ## Supabase setup
 
-**Database:** run `supabase/counseller_profiles.sql` once in the SQL Editor. It links profiles to logins, sets who can
-read and edit them, and creates the photo bucket.
-Then run `supabase/claim_counsellor_signup.sql` once, so Google sign-ups here go to `counseller_profiles` only.
+**Database:** run `supabase/setup.sql` in the SQL Editor. It adds the tables, access rules and storage buckets this website needs,
+and can be run again safely. It expects the FirstSkill tables (`bookings`, `children`, `user_profiles`, `packages`,
+`counseller_profiles`) to exist.
+
+**Chat:** then run `supabase/chat.sql` the same way. It adds the chat table and its access rules, and changes nothing else.
 
 **Authentication > URL Configuration**
 - Site URL: leave it as it is; FirstSkill uses the same project
@@ -29,15 +31,29 @@ Then run `supabase/claim_counsellor_signup.sql` once, so Google sign-ups here go
 
 When deploying, send every path to `index.html` so deep links and `/auth/callback` work. `vercel.json` does this on Vercel.
 
+## Optional settings in `.env.local`
+
+- `VITE_GOOGLE_CLIENT_ID`: turns on Google Calendar busy times. In Google Cloud Console, enable the Google Calendar API, add the scope
+  `calendar.freebusy` to the consent screen, and add this website's address as an authorised JavaScript origin on the OAuth client.
+- `VITE_TURN_URL`, `VITE_TURN_USERNAME`, `VITE_TURN_CREDENTIAL`: a TURN server for video calls on networks that block direct
+  connections. Visitors can see these values, so use credentials made for this website only.
+
 ## Where things are
 
-- `src/auth` login, sign-up, Google, password reset, 15-minute idle sign-out
-- `src/data/seed.js` sample data; `src/data/Store.jsx` where it is saved
+- `src/auth` login, sign-up, Google, password reset, sign-out after 7 days without activity
+- `src/data/db.js` reads the Supabase tables into the app and saves changes back; `src/data/Store.jsx` decides when
+- `src/data/slots.js` the slot format in `counseller_profiles."Availability"`
+- `src/lib/call.js` video calls; `src/pages/Join.jsx` the page parents open from a join link
+- `src/lib/chat.js` messages with parents. FirstSkill has the same file, so change both together
 - `src/pages` screens; `src/pages/record` the client record tabs
 
-## Before using real client data
+## How data moves
 
-The counsellor's profile is saved in Supabase. All other app data is sample data kept in this browser's `localStorage`, unencrypted. Move it to a database with
-row-level security first. Email, invites, Google Calendar, file storage and two-way video are not connected.
-`src/lib/dates.js` fixes "today" to 21 December 2026 to match the sample data.
-# counseller
+- A FirstSkill booking is a row in `bookings`. Its child becomes a client here, and sessions booked here are rows there too.
+- `counseller_profiles.bookings` lists the taken slots. The database works it out from `bookings`.
+- Clinical records and notes are in their own tables, which only that counsellor can read. Signed notes are locked.
+- Your backend, not the website, sets `client_packages.paid` and adds rows to `counsellor_payouts`.
+
+## Not built yet
+
+Files in chat, email and SMS, supervisor accounts and co-signing, and two-step verification.

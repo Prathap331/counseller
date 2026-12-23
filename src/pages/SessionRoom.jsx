@@ -1,53 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useStore, uid } from '../data/Store';
 import { newNote, useActions } from '../data/actions';
 import { Avatar, Dialog, Icon, useUI } from '../components/ui';
+import Video from '../components/Video';
+import { useMedia } from '../components/useMedia';
+import { hostCall } from '../lib/call';
 import { clock, dayOrToday } from '../lib/dates';
-import { initials } from '../data/seed';
+import { initials } from '../data/people';
 import { KIND, clientOf, endTime, nextSession, noteFor, progressText } from '../data/selectors';
 
-const stopAll = (stream) => stream?.getTracks().forEach((t) => t.stop());
-
-// Your own camera, microphone and screen. Connecting the other side needs a video service.
-function useMedia(onError) {
-  const [stream, setStream] = useState(null);
-  const [screen, setScreen] = useState(null);
-  const [mic, setMic] = useState(true);
-  const [cam, setCam] = useState(true);
-  const [blocked, setBlocked] = useState(false);
-  const screenRef = useRef(null);
-  screenRef.current = screen;
-
-  useEffect(() => {
-    let dead = false;
-    let got;
-    if (!navigator.mediaDevices?.getUserMedia) { setBlocked(true); return undefined; }
-    navigator.mediaDevices.getUserMedia({ video: true, audio: true })
-      .then((s) => { if (dead) stopAll(s); else { got = s; setStream(s); } })
-      .catch(() => { if (!dead) setBlocked(true); });
-    return () => { dead = true; stopAll(got); stopAll(screenRef.current); };
-  }, []);
-  useEffect(() => { stream?.getAudioTracks().forEach((t) => { t.enabled = mic; }); }, [stream, mic]);
-  useEffect(() => { stream?.getVideoTracks().forEach((t) => { t.enabled = cam; }); }, [stream, cam]);
-
-  const share = async () => {
-    if (screen) { stopAll(screen); setScreen(null); return; }
-    try {
-      const s = await navigator.mediaDevices.getDisplayMedia({ video: true });
-      s.getVideoTracks()[0].addEventListener('ended', () => setScreen(null));
-      setScreen(s);
-    } catch (e) { if (e.name !== 'NotAllowedError') onError("Screen sharing isn't available in this browser."); }
-  };
-  return { stream, screen, mic, cam, blocked, setMic, setCam, share };
-}
-
-const Video = ({ stream, label }) => {
-  const ref = useCallback((el) => { if (el) el.srcObject = stream; }, [stream]);
-  return <video ref={ref} autoPlay muted playsInline aria-label={label} />;
-};
-
-function EndDialog({ session, minutes, quick, onClose }) {
+function EndDialog({ session, minutes, quick, onClose, onEnd }) {
   const { state, update } = useStore();
   const act = useActions();
   const navigate = useNavigate();
@@ -59,12 +22,13 @@ function EndDialog({ session, minutes, quick, onClose }) {
   const finish = (writeNow) => {
     const existing = noteFor(state, session.id);
     const id = existing?.id || uid();
+    onEnd();
     update((d) => {
       const s = d.sessions.find((x) => x.id === session.id);
       s.status = held ? 'done' : 'noshow';
-      s.waiting = false;
       s.minutes = minutes;
       if (att === 'tech') s.endedEarly = true;
+      d.requests.filter((q) => q.sessionId === session.id).forEach((q) => { d.answered = { ...d.answered, [q.id]: 'declined' }; });
       d.requests = d.requests.filter((q) => q.sessionId !== session.id);
       if (!held) return;
       clientOf(d, client.id).isNew = false;
@@ -99,32 +63,37 @@ export default function SessionRoom() {
   const [checked, setChecked] = useState({});
   const [quick, setQuick] = useState('');
   const [ending, setEnding] = useState(false);
-  const [waiting, setWaiting] = useState(null);
-  const [admitted, setAdmitted] = useState([]);
+  const [room, setRoom] = useState({ waiting: [], guests: [] });
+  const [later, setLater] = useState([]);
+  const act = useActions();
+  const call = useRef(null);
+  const canHost = session?.status === 'scheduled';
+  useEffect(() => {
+    if (!canHost) return undefined;
+    call.current = hostCall(sessionId, setRoom);
+    return () => { call.current?.close(); call.current = null; };
+  }, [sessionId, canHost]);
+  const [audio, video] = [media.stream?.getAudioTracks()[0], (media.screen || media.stream)?.getVideoTracks()[0]];
+  useEffect(() => { call.current?.setTrack('audio', audio); }, [audio, canHost]);
+  useEffect(() => { call.current?.setTrack('video', video); }, [video, canHost]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-  useEffect(() => { if (session?.kind === 'joint' && client.guardians[1]) setWaiting(client.guardians[1]); }, []); // eslint-disable-line
   if (!session || (session.status !== 'scheduled' && !ending)) return <Navigate to="/" replace />;
 
   const secs = Math.floor((now - start) / 1000);
   const elapsed = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
-  const mother = client.guardians[0];
-  const withParent = mother && (session.kind === 'joint' || session.kind === 'parent');
-  const people = [
-    ...(session.kind === 'parent' && mother ? [] : [{ name: client.name, tone: 'blue' }]),
-    ...(withParent ? [{ name: `${mother.name} · ${mother.relation.toLowerCase()}`, tone: 'purple' }] : []),
-    ...admitted.map((g) => ({ name: `${g.name} · ${g.relation.toLowerCase()}`, tone: 'purple' }))
-  ];
+  const people = room.guests.length ? room.guests : [{ id: 'none', name: `${client.name} · not joined yet` }];
+  const waiting = room.waiting.find((w) => !later.includes(w.id));
   const agenda = client.prep.agenda || ['Check-in', 'Review homework', 'Agree next steps'];
 
   return (
     <div className="room">
-      <header><div className="grow"><b className="f17">{client.name} · {KIND[session.kind]} session</b><div>{progressText(state, session)} · {session.time}–{endTime(session)} · <strong>{elapsed} elapsed</strong></div></div><span className="chip-d">Recording off</span></header>
-      {waiting && <div role="status" className="wait-bar"><span className="grow"><b>{waiting.name} ({waiting.relation.toLowerCase()})</b> is in the waiting room · verified guardian</span><button className="w-btn" onClick={() => { setAdmitted([...admitted, waiting]); setWaiting(null); }}>Admit</button><button className="w-btn line" onClick={() => setWaiting(null)}>Keep waiting</button></div>}
+      <header><div className="grow"><b className="f17">{client.name} · {KIND[session.kind]} session</b><div>{progressText(state, session)} · {session.time}–{endTime(session)} · <strong>{elapsed} elapsed</strong></div></div><button className="w-btn line" onClick={() => act.copyJoinLink(session)}>Copy join link</button><span className="chip-d">Not recorded</span></header>
+      {waiting && <div role="status" className="wait-bar"><span className="grow"><b>{waiting.name}</b> is in the waiting room. Check you know who this is.</span><button className="w-btn" onClick={() => call.current.admit(waiting.id)}>Admit</button><button className="w-btn line" onClick={() => setLater([...later, waiting.id])}>Keep waiting</button></div>}
       <div className="room-main">
         <div className={people.length > 1 || media.screen ? 'tiles two' : 'tiles'}>
-          {media.screen && <div className="tile"><Video stream={media.screen} label="Your shared screen" /><span className="nm">Your screen</span></div>}
-          {people.map((p) => <div key={p.name} className="tile"><Avatar name={initials(p.name.split(' · ')[0])} tone={p.tone} size={96} /><span className="nm">{p.name}</span></div>)}
-          <div className="tile self">{media.stream && media.cam ? <Video stream={media.stream} label="Your camera" /> : <Avatar name={initials(state.profile.name)} photo={state.profile.photo} size={56} />}<span className="nm">{media.blocked ? 'You · no camera' : media.mic ? 'You' : 'You · muted'}</span></div>
+          {media.screen && <div className="tile"><Video own stream={media.screen} label="Your shared screen" /><span className="nm">Your screen</span></div>}
+          {people.map((p) => <div key={p.id} className="tile">{(!p.stream || !p.picture) && <Avatar name={initials(p.name.split(' · ')[0])} tone="blue" size={96} />}{p.stream && <Video stream={p.stream} label={p.name} off={!p.picture} />}<span className="nm">{p.name}</span></div>)}
+          <div className="tile self">{media.stream && media.cam ? <Video own stream={media.stream} label="Your camera" /> : <Avatar name={initials(state.profile.name)} photo={state.profile.photo} size={56} />}<span className="nm">{media.blocked ? 'You · no camera' : media.mic ? 'You' : 'You · muted'}</span></div>
         </div>
         <aside>
           <section className="pn"><b>Today's plan</b>{agenda.map((a, i) => <label key={a} className="check"><input type="checkbox" checked={Boolean(checked[i])} onChange={(e) => setChecked({ ...checked, [i]: e.target.checked })} />{a}</label>)}<Link to={`/clients/${client.id}`} target="_blank" className="small strong">Open full record</Link></section>
@@ -138,7 +107,7 @@ export default function SessionRoom() {
         <button className="ctl" aria-label="Report a technical issue" onClick={() => ui.form({ title: 'Report a technical issue', sub: 'Added to your quick notes', fields: [{ name: 't', label: 'What happened?', type: 'textarea', required: true }], onSubmit: (v) => { setQuick((q) => `${q ? `${q}\n` : ''}Technical issue (${clock()}): ${v.t}`); } })}><Icon name="help" size={22} /></button>
         <button className="end-btn" onClick={() => setEnding(true)}>End session</button>
       </footer>
-      {ending && <EndDialog session={session} minutes={Math.max(1, Math.round(secs / 60))} quick={quick} onClose={() => setEnding(false)} />}
+      {ending && <EndDialog session={session} minutes={Math.max(1, Math.round(secs / 60))} quick={quick} onEnd={() => call.current?.end()} onClose={() => setEnding(false)} />}
     </div>
   );
 }

@@ -7,7 +7,6 @@ import { stamp, useActions } from '../../data/actions';
 import { Card, Empty, Pill, useUI } from '../../components/ui';
 import { Tabs } from '../../components/shared';
 import { TEMPLATES } from '../../data/noteTemplates';
-import { SUPERVISOR } from '../../data/seed';
 import { TODAY, dm, wdm } from '../../lib/dates';
 import { KIND, endTime, noteTitle } from '../../data/selectors';
 import { showVersions } from '../NoteEditor';
@@ -49,7 +48,7 @@ export default function Notes() {
           <article className="card c2w g16">
             <div className="hd top"><div><h2 className="f19">{noteTitle(state, note)} · {KIND[note.kind]}</h2><div className="sub">{wdm(note.date)}{session && ` · ${session.time}–${endTime(session)}`} · {tpl.name}</div></div>
               <div className="wrap8"><button className="btn" onClick={() => showVersions(ui, note, noteTitle(state, note))}>Version history</button>{isDraft(note) ? <button className="btn pri" onClick={() => act.openNote(note)}>Continue draft</button> : <button className="btn pri" onClick={addendum}>Add addendum</button>}</div></div>
-            <div className="wrap8">{note.signedAt ? <Pill tone="good">Signed by {note.signedBy} · {note.signedAt}</Pill> : <Pill tone="warn">Not signed</Pill>}{note.cosignedAt && <Pill tone="good">Co-signed by {SUPERVISOR} · {note.cosignedAt}</Pill>}{note.status === 'awaiting' && <Pill tone="warn">Waiting for {SUPERVISOR}</Pill>}<Pill>{note.share ? 'Homework shared with guardians' : 'Not shared with guardians'}</Pill></div>
+            <div className="wrap8">{note.signedAt ? <Pill tone="good">Signed by {note.signedBy} · {note.signedAt}</Pill> : <Pill tone="warn">Not signed</Pill>}{note.cosignedAt && <Pill tone="good">Co-signed · {note.cosignedAt}</Pill>}{note.status === 'awaiting' && <Pill tone="warn">Waiting for co-sign</Pill>}<Pill>{note.share ? 'Homework shared with guardians' : 'Not shared with guardians'}</Pill></div>
             {note.tpl === 'girp' && <div className="sec"><b>G · Goals addressed</b>{c.goals.filter((g) => note.goals.includes(g.id)).map((g) => g.title).join('; ') || '—'}</div>}
             {tpl.sections.map(([k, label]) => <div key={k} className="sec"><b>{k} · {label}</b>{note.fields[k] || '—'}</div>)}
             {note.tpl === 'narr' && <div className="sec"><b>{note.fields.form}</b>{note.fields.text || '—'}</div>}

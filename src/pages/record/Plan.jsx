@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useRecord } from './Record';
 import { uid } from '../../data/Store';
 import { useActions } from '../../data/actions';
@@ -9,6 +10,7 @@ const lines = (t) => t.split('\n').map((x) => x.trim()).filter(Boolean);
 export default function Plan() {
   const c = useRecord();
   const { plan } = c;
+  const parent = c.guardians.find((g) => g.id === 'parent'); // the one who logs in to FirstSkill
   const act = useActions();
   const ui = useUI();
   const edit = (fn) => act.editClient(c.id, fn);
@@ -37,7 +39,7 @@ export default function Plan() {
     onSubmit: (v) => { edit((x) => { const y = x.activities.find((z) => z.id === a.id); if (v.done !== y.done) y.tone = 'good'; Object.assign(y, v); }); ui.toast('Feedback saved'); }
   });
   const revise = () => ui.form({
-    title: 'Revise plan', sub: `Saves as version ${plan.version + 1} and needs supervisor approval`, submit: 'Save new version',
+    title: 'Revise plan', sub: `Saves as version ${plan.version + 1} `, submit: 'Save new version',
     fields: [
       { name: 'formulation', label: 'Formulation', type: 'textarea', rows: 5, value: plan.formulation, required: true },
       { name: 'primary', label: 'Primary concern', value: plan.primary || c.concern }, { name: 'secondary', label: 'Secondary', value: plan.secondary },
@@ -46,14 +48,15 @@ export default function Plan() {
       { name: 'discharge', label: 'Discharge criteria (one per line)', type: 'textarea', value: plan.discharge.join('\n') }, { name: 'referral', label: 'Referral needs', value: plan.referral },
       { name: 'why', label: 'What changed', required: true }
     ],
-    onSubmit: ({ why, approach, discharge, ...rest }) => { edit((x) => { Object.assign(x.plan, rest, { approach: approach.split(',').map((a) => a.trim()).filter(Boolean), discharge: lines(discharge), version: x.plan.version + 1, approved: 'Waiting for supervisor approval' }); x.plan.history.unshift([dm(TODAY), `Version ${x.plan.version}: ${why}`]); }); ui.toast('New version saved'); }
+    onSubmit: ({ why, approach, discharge, ...rest }) => { edit((x) => { Object.assign(x.plan, rest, { approach: approach.split(',').map((a) => a.trim()).filter(Boolean), discharge: lines(discharge), version: x.plan.version + 1, approved: `Saved ${dm(TODAY)} by ${act.me()}` }); x.plan.history.unshift([dm(TODAY), `Version ${x.plan.version}: ${why}`]); }); ui.toast('New version saved'); }
   });
   const history = () => ui.info({ title: 'Plan versions', body: plan.history.length ? <ul className="hist">{plan.history.map(([d, t], i) => <li key={i}><span>{d}</span><span>{t}</span></li>)}</ul> : <p>No earlier versions.</p> });
   const milestone = () => ui.form({ title: 'Add milestone', fields: [{ name: 'title', label: 'Milestone', required: true }, { name: 'when', label: 'When', placeholder: 'e.g. 4 Jan', required: true }], onSubmit: (v) => { edit((x) => x.plan.milestones.push({ id: uid(), ...v, done: false })); } });
 
   return (
     <>
-      <div className="page-hd"><div><h2 className="f20">Treatment plan · version {plan.version}</h2><span className="small muted">{[plan.approved || 'Not approved yet', plan.review && `next review ${plan.review}`].filter(Boolean).join(' · ')}</span></div><button className="btn" onClick={history}>Version history</button><button className="btn pri" onClick={revise}>Revise plan</button></div>
+      <div className="page-hd"><div><h2 className="f20">Treatment plan · version {plan.version}</h2><span className="small muted">{[plan.approved || 'Not written yet', plan.review && `next review ${plan.review}`].filter(Boolean).join(' · ')}</span></div><button className="btn" onClick={history}>Version history</button><button className="btn pri" onClick={revise}>Revise plan</button></div>
+      {parent && <div className="small muted">{parent.access.summaries ? `${parent.name} sees these goals and activities on FirstSkill. Baselines, measures and feedback are not shown.` : `${parent.name} can't see these goals and activities on FirstSkill yet.`} <Link to="../family">{parent.access.summaries ? 'Change access' : 'Switch on sharing'}</Link></div>}
       <div className="cols">
         <div className="c2w stack20">
           <Card title="Goals" action={<button className="btn" onClick={() => goalForm(null)}>+ Add goal</button>}>

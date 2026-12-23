@@ -1,11 +1,11 @@
-import { TODAY, addDays, hhmm, mins, weekday, wdm } from '../lib/dates';
+import { TODAY, addDays, dm, hhmm, mins, monthLabel, monthOf, prevMonth, weekday, wdm } from '../lib/dates';
 
 export const byTime = (a, b) => (a.date + a.time).localeCompare(b.date + b.time);
 export const clientOf = (st, id) => st.clients.find((c) => c.id === id);
 export const sessionLabel = (st, s) => s.label || clientOf(st, s.clientId)?.name || 'Client';
 export const live = (s) => s.status !== 'cancelled';
 export const clientSessions = (st, id) => st.sessions.filter((s) => s.clientId === id).sort(byTime);
-export const doneCount = (st, c) => (c.pkg ? c.pkg.base + st.sessions.filter((s) => s.clientId === c.id && s.n && s.status === 'done').length : 0);
+export const doneCount = (st, c) => (c.pkg ? c.pkg.base + st.sessions.filter((s) => s.pkgId === c.pkg.id && s.n && s.status === 'done').length : 0);
 export const nextSession = (st, id) => clientSessions(st, id).find((s) => s.status === 'scheduled' && s.date >= TODAY);
 export const noteFor = (st, sessionId) => st.notes.find((n) => n.sessionId === sessionId);
 export const hasMoveRequest = (st, sessionId) => st.requests.some((q) => q.sessionId === sessionId);
@@ -14,7 +14,8 @@ export const KIND = { individual: 'Individual', child: 'Child', parent: 'Parent'
 
 export const progressText = (st, s) => {
   const c = clientOf(st, s.clientId);
-  return s.n && c?.pkg ? `Session ${s.n} of ${c.pkg.total}` : 'Single session';
+  const pkg = s.n && st.packages.find((k) => k.id === s.pkgId);
+  return pkg ? `Session ${s.n} of ${pkg.total}` : c && s.n ? `Session ${s.n}` : 'Single session';
 };
 export const noteTitle = (st, n) => {
   if (n.title) return n.title;
@@ -37,8 +38,10 @@ export function openNotes(st) {
   const rank = { Overdue: 0, Today: 1, 'Co-sign': 2 };
   return items.sort((a, b) => rank[a.tag] - rank[b.tag] || (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
 }
-export const todoCount = (st) => openNotes(st).length + st.requests.length + st.drafts.length;
-export const unreadCount = (st) => st.conversations.reduce((n, c) => n + c.unread, 0);
+export const todoCount = (st) => openNotes(st).length + st.requests.length + draftsOf(st).length;
+
+// Packages whose drafted schedule still needs confirming.
+export const draftsOf = (st) => st.packages.filter((k) => k.status === 'to_schedule' && k.slots?.length);
 
 export function clientFlag(st, c) {
   if (c.safety) return ['bad', 'Safety'];
@@ -72,3 +75,39 @@ export function freeDate(st, date, time, dur) {
 }
 export const endTime = (s) => hhmm(mins(s.time) + s.dur);
 export const rupees = (n) => `₹${n.toLocaleString('en-IN')}`;
+
+// Session numbers of a package that aren't booked yet. A cancelled session's number can be used again.
+export function openNumbers(st, pkg) {
+  if (!pkg) return [];
+  const used = new Set(st.sessions.filter((s) => s.pkgId === pkg.id && live(s)).map((s) => s.n));
+  return Array.from({ length: pkg.total }, (_, i) => i + 1).filter((n) => !used.has(n));
+}
+
+export function statsOf(st, slots) {
+  const month = monthOf(TODAY);
+  const done = (m) => st.sessions.filter((s) => s.status === 'done' && monthOf(s.date) === m).length;
+  const count = done(month);
+  const last = done(prevMonth(month));
+  const missed = st.sessions.filter((s) => s.status === 'noshow' && monthOf(s.date) === month).length;
+  const fresh = new Set(st.clients.filter((c) => monthOf(c.since) === month).map((c) => c.id));
+  const left = (k) => k.total - st.sessions.filter((s) => s.pkgId === k.id && s.status === 'done').length;
+  const again = st.packages.filter((k) => monthOf(k.boughtIso) === month && st.packages.some((o) => o.clientId === k.clientId && o !== k && o.boughtIso <= k.boughtIso && st.packages.indexOf(o) < st.packages.indexOf(k)));
+  return {
+    done: count, vsLast: `${count >= last ? '+' : '−'}${Math.abs(count - last)} vs last month`, up: count >= last, slots,
+    newClients: fresh.size, newSessions: st.sessions.filter((s) => live(s) && fresh.has(s.clientId)).length,
+    active: st.clients.filter((c) => c.status === 'active').length, finishing: st.packages.filter((k) => left(k) > 0 && left(k) <= 2).length,
+    attendance: count + missed ? `${Math.round((count / (count + missed)) * 100)}%` : '—', missed, renewed: again.length, ended: st.packages.filter((k) => left(k) <= 0).length
+  };
+}
+
+// Completed sessions at the counsellor's price, by month, newest first. A session is paid once a payout covers its date.
+export function earningsOf(st, price) {
+  const done = st.sessions.filter((s) => s.status === 'done').sort(byTime).reverse();
+  const paidOn = (s) => st.payouts.find((p) => p.period_start <= s.date && s.date <= p.period_end);
+  const months = [...new Set([monthOf(TODAY), ...done.map((s) => monthOf(s.date)), ...st.payouts.map((p) => monthOf(p.paid_on))])].sort().reverse();
+  return months.map((id) => {
+    const rows = done.filter((s) => monthOf(s.date) === id).map((s) => ({ id: s.id, date: dm(s.date), what: `${clientOf(st, s.clientId)?.code} · ${KIND[s.kind].toLowerCase()}, ${s.dur} min`, amount: s.fee ?? price ?? 0, paid: Boolean(paidOn(s)) }));
+    const sum = (list) => list.reduce((n, r) => n + r.amount, 0);
+    return { id, label: monthLabel(id), rows, earned: sum(rows), awaiting: sum(rows.filter((r) => !r.paid)), payouts: st.payouts.filter((p) => monthOf(p.paid_on) === id) };
+  });
+}

@@ -9,6 +9,7 @@ import Messages from './pages/Messages';
 import Earnings from './pages/Earnings';
 import Settings from './pages/Settings';
 import Welcome from './pages/Welcome';
+import Join from './pages/Join';
 import SessionRoom from './pages/SessionRoom';
 import NoteEditor from './pages/NoteEditor';
 import Record from './pages/record/Record';
@@ -29,6 +30,7 @@ export default function App() {
       <Route path="/forgot-password" element={<PublicOnly><ForgotPassword /></PublicOnly>} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/auth/callback" element={<AuthCallback />} />
+      <Route path="/join/:sessionId" element={<Join />} />
       <Route element={<RequireAuth />}>
         <Route path="/session/:sessionId" element={<SessionRoom />} />
         <Route element={<Layout />}>

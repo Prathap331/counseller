@@ -4,7 +4,6 @@ import { useStore } from '../data/Store';
 import { stamp, useActions } from '../data/actions';
 import { Card, useUI } from '../components/ui';
 import { NARRATIVE_FORMS, TEMPLATES, noteIsEmpty, switchTemplate } from '../data/noteTemplates';
-import { SUPERVISOR } from '../data/seed';
 import { clock, wdm } from '../lib/dates';
 import { KIND, clientOf, noteTitle } from '../data/selectors';
 
@@ -37,12 +36,12 @@ export default function NoteEditor() {
     setError('');
     ui.form({
       title: `Sign and finalize ${title} note?`, sub: `${client.name} · ${wdm(note.date)} · ${tpl.name}`, submit: 'Sign & finalize', cancel: 'Back to editing',
-      body: <><p className="lh">Once signed, the note is locked. Any later change is added as a dated addendum, and the original stays as it is.</p><div className="sigbox"><span className="sig big">{state.profile.signature}</span><br /><span className="sub">Saved signature · {stamp()}</span></div><div className="note warn">Co-signature required. The note will wait for {SUPERVISOR} (supervisor).</div></>,
+      body: <><p className="lh">Once signed, the note is locked. Any later change is added as a dated addendum, and the original stays as it is.</p><div className="sigbox"><span className="sig big">{state.profile.signature || state.profile.name}</span><br /><span className="sub">Saved signature · {stamp()}</span></div></>,
       fields: [{ name: 'ok', type: 'check', label: 'I confirm this note is accurate and complete' }],
       onSubmit: (v) => {
         if (!v.ok) return 'Tick the box to confirm before signing.';
         edit((n, d) => {
-          n.status = 'awaiting'; n.signedAt = stamp(); n.signedBy = act.me(); n.comment = ''; delete n.prev;
+          n.status = 'finalized'; n.signedAt = stamp(); n.signedBy = act.me(); n.comment = ''; delete n.prev;
           n.versions.unshift({ at: stamp(), by: act.me(), text: 'Signed and finalized' });
           if (n.safety === 'none') clientOf(d, clientId).risk.lastCheck = `${wdm(n.date)}: no concerns`;
         });
@@ -63,7 +62,7 @@ export default function NoteEditor() {
         <button className="btn" onClick={saveDraft}>Save draft</button><button className="btn pri" onClick={finalize}>Finalize &amp; sign</button>
       </header>
       {error && <div className="note bad" role="alert">{error}</div>}
-      {note.comment && <div className="note warn"><b>Comment from {SUPERVISOR}:</b> {note.comment}</div>}
+      {note.comment && <div className="note warn"><b>Comment:</b> {note.comment}</div>}
 
       <div className="cols">
         <div className="c2w stack20">
@@ -88,12 +87,12 @@ export default function NoteEditor() {
             <fieldset className="inline"><legend>Clinical status</legend><Radios name="clin" items={STATUSES.map((s) => [s, s])} value={note.clinical} onChange={(v) => edit((n) => { n.clinical = v; })} /></fieldset>
             <fieldset className="inline boxed"><legend>Safety check</legend><Radios name="risk" items={[['none', 'No concerns'], ['concern', 'Concern']]} value={note.safety} onChange={(v) => edit((n) => { n.safety = v; })} />{note.safety === 'concern' && <button className="btn red" onClick={() => act.raiseConcern(clientId)}>Open risk form</button>}</fieldset>
           </Card>
-          <Card className="dashed"><label className="fld">Private notes <span className="hint">Only you and your supervisor can see these</span><textarea className="in ta" rows={2} placeholder="Hypotheses, questions for supervision" value={note.privateText} onChange={(e) => edit((n) => { n.privateText = e.target.value; })} /></label></Card>
+          <Card className="dashed"><label className="fld">Private notes <span className="hint">Only you can see these</span><textarea className="in ta" rows={2} placeholder="Hypotheses, questions for supervision" value={note.privateText} onChange={(e) => edit((n) => { n.privateText = e.target.value; })} /></label></Card>
         </div>
 
         <aside className="c1 stack20">
           <section className="card tint"><span className="over">{tpl.name}</span><span className="lh f14">{tpl.when}</span></section>
-          <Card title="Sign-off"><div className="kv2 bare"><span>Your signature</span><span>Pending</span></div><div className="kv2 bare"><span>Supervisor co-sign</span><b className="wt">Needed</b></div><div className="quiet">Finalized notes are locked. Later changes are added as dated addenda. <button className="lk" onClick={() => showVersions(ui, note, title)}>Version history</button></div></Card>
+          <Card title="Sign-off"><div className="kv2 bare"><span>Your signature</span><span>Pending</span></div><div className="quiet">Finalized notes are locked. Later changes are added as dated addenda. <button className="lk" onClick={() => showVersions(ui, note, title)}>Version history</button></div></Card>
           <Card title="Share with guardians"><label className="srow first">Parent homework &amp; tips<input type="checkbox" checked={note.share} onChange={(e) => edit((n) => { n.share = e.target.checked; })} /></label><span className="sub">The clinical note itself is never shared.</span></Card>
         </aside>
       </div>

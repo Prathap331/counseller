@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { useStore } from '../data/Store';
 import ProfileForm from '../components/ProfileForm';
 import { Card, useUI } from '../components/ui';
 import { TODAY, dm } from '../lib/dates';
+import { MAX_FILE, openDocument, removeDocument, uploadDocument } from '../lib/files';
+import { busyTimes, connect, disconnect } from '../lib/gcal';
 
 const SECTIONS = [['profile', 'Profile'], ['calendar', 'Calendar & hours'], ['notify', 'Notifications'], ['security', 'Password & security'], ['payout', 'Payout details']];
 
@@ -47,12 +49,14 @@ function PasswordForm({ hasPassword }) {
 }
 
 export default function Settings() {
-  const { state, update } = useStore();
+  const { state, update, flush } = useStore();
   const { user, signOut, signOutOthers } = useAuth();
   const ui = useUI();
   const { hash } = useLocation();
   const navigate = useNavigate();
   const { settings, profile } = state;
+  const regFile = useRef(null);
+  const [busy, setBusy] = useState('');
   const active = hash.slice(1) || 'profile';
   const set = (fn) => update((d) => fn(d.settings));
   const hasPassword = (user.app_metadata?.providers || [user.app_metadata?.provider]).includes('email');
@@ -78,7 +82,35 @@ export default function Settings() {
     }
   });
   // Clears the "return to this page" state, so the next login starts on Today.
-  const logOut = async () => { await signOut(); navigate('/login', { replace: true, state: null }); };
+  const logOut = async () => {
+    if (await flush() && !window.confirm("Some changes couldn't be saved. Log out and lose them?")) return;
+    await signOut(); navigate('/login', { replace: true, state: null });
+  };
+  const register = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    if (f.size > MAX_FILE) { ui.toast('Choose a file up to 10 MB.'); return; }
+    setBusy('reg');
+    try {
+      const path = await uploadDocument(user.id, 'registration', f);
+      const old = settings.registration?.path;
+      set((s) => { s.registration = { name: f.name, path, when: dm(TODAY) }; });
+      if (old) removeDocument(old);
+      ui.toast('Registration uploaded');
+    } catch (err) { ui.toast(`Upload failed. ${err.message}`); } finally { setBusy(''); }
+  };
+  const view = () => openDocument(settings.registration.path, settings.registration.name).catch((err) => ui.toast(err.message));
+  const calendar = async () => {
+    if (settings.gcal) { disconnect(); update((d) => { d.settings.gcal = false; d.busy = []; }); return; }
+    setBusy('cal');
+    try {
+      await connect(user.id);
+      const times = await busyTimes(user.id);
+      update((d) => { d.settings.gcal = Boolean(times); d.busy = times || []; });
+    } catch (err) { ui.toast(err.message); } finally { setBusy(''); }
+  };
+  const notify = (key) => (v) => { set((s) => { s.notify[key] = v; }); if (v && window.Notification?.permission === 'default') Notification.requestPermission(); };
   const others = async () => { const { error } = await signOutOthers(); ui.toast(error ? error.message : 'Signed out everywhere else'); };
 
   return (
@@ -92,23 +124,26 @@ export default function Settings() {
         <div className="set-main">
           <Card id="profile">
             <ProfileForm />
-            <Row title="Professional registration" sub="Not uploaded yet" />
-            <Row title="Digital signature" sub={<>Used when you finalize notes: <span className="sig">{profile.signature}</span></>}>
-              <button className="btn" onClick={() => ui.form({ title: 'Update signature', fields: [{ name: 'sig', label: 'Type your name as you sign it', value: profile.signature, required: true }], onSubmit: (v) => update((d) => { d.profile.signature = v.sig; }) })}>Update</button>
+            <Row title="Professional registration" sub={settings.registration ? <><button className="lk" onClick={view}>{settings.registration.name}</button> · uploaded {settings.registration.when}</> : 'Not uploaded yet'}>
+              <input ref={regFile} type="file" hidden accept=".pdf,image/*" onChange={register} />
+              <button className="btn" disabled={busy === 'reg'} onClick={() => regFile.current.click()}>{busy === 'reg' ? 'Uploading…' : settings.registration ? 'Replace' : 'Upload'}</button>
+            </Row>
+            <Row title="Digital signature" sub={<>Used when you finalize notes: <span className="sig">{profile.signature || profile.name}</span></>}>
+              <button className="btn" onClick={() => ui.form({ title: 'Update signature', fields: [{ name: 'sig', label: 'Type your name as you sign it', value: profile.signature || profile.name, required: true }], onSubmit: (v) => { update((d) => { d.profile.signature = v.sig; }); } })}>Update</button>
             </Row>
           </Card>
 
           <Card id="calendar" title="Calendar & hours">
-            <Row first title="Google Calendar" sub={settings.gcal ? <><b className="ok">On</b> · sample busy times are shown in your calendar</> : 'Off · busy times are hidden and not checked'}><button className="btn" onClick={() => set((s) => { s.gcal = !s.gcal; })}>{settings.gcal ? 'Turn off' : 'Turn on'}</button></Row>
+            <Row first title="Google Calendar" sub={settings.gcal ? <><b className="ok">On</b> · your busy times are shown and checked. Google asks again after an hour.</> : 'Off · busy times are not checked'}><button className="btn" disabled={busy === 'cal'} onClick={calendar}>{settings.gcal ? 'Turn off' : 'Turn on'}</button></Row>
             <Row title="Working hours" sub={`Mon–Fri ${settings.week.join('–')} · Sat ${settings.sat.join('–')}`}><button className="btn" onClick={editHours}>Edit</button></Row>
             <Row title="Leave & holidays" sub={settings.leave.length ? <span className="wrap8">{settings.leave.map((d) => <span key={d} className="pill mute">{dm(d)} <button className="x" aria-label={`Remove leave on ${dm(d)}`} onClick={() => set((s) => { s.leave = s.leave.filter((x) => x !== d); })}>×</button></span>)}</span> : 'None planned'}><button className="btn" onClick={addLeave}>Add leave</button></Row>
-            <Toggle title="Ask me before sending a new package's schedule" checked={settings.askPackage} onChange={(v) => set((s) => { s.askPackage = v; })} />
+            <Toggle title="Ask me before booking a new package's schedule" checked={settings.askPackage} onChange={(v) => set((s) => { s.askPackage = v; })} />
           </Card>
 
           <Card id="notify" title="Notifications">
-            <Toggle first title="Session reminders" sub="15 minutes before each session" checked={settings.notify.reminders} onChange={(v) => set((s) => { s.notify.reminders = v; })} />
-            <Toggle title="New messages from parents and clients" checked={settings.notify.messages} onChange={(v) => set((s) => { s.notify.messages = v; })} />
-            <Toggle title="Requests, new packages and payouts" checked={settings.notify.requests} onChange={(v) => set((s) => { s.notify.requests = v; })} />
+            <Toggle first title="Session reminders" sub="15 minutes before each session, while this website is open" checked={settings.notify.reminders} onChange={notify('reminders')} />
+            <Toggle title="New bookings and requests" checked={settings.notify.requests} onChange={notify('requests')} />
+            <Toggle title="New messages" sub="While this website is open" checked={settings.notify.messages} onChange={notify('messages')} />
             <Toggle title="Safety alerts" sub="Always on" checked disabled />
           </Card>
 
@@ -116,13 +151,11 @@ export default function Settings() {
             <PasswordForm hasPassword={hasPassword} />
             <Row title="Two-step verification" sub="Not available yet" />
             <Row title="Signed-in devices" sub="This browser (now)"><button className="btn" onClick={others}>Sign out others</button></Row>
-            <div className="sub">You're signed out automatically after 15 minutes without activity.</div>
+            <div className="sub">You're signed out automatically after 7 days without activity.</div>
           </Card>
 
           <Card id="payout" title="Payout details">
-            <Row first title="Bank account" sub={`HDFC Bank ••••4417${state.payoutRequest ? ' · change requested' : ''}`}><button className="btn" onClick={() => ui.form({ title: 'Request a bank account change', submit: 'Save request', fields: [{ name: 'why', label: 'What should change?', type: 'textarea', required: true, placeholder: "Don't include full account numbers" }], onSubmit: (v) => { update((d) => { d.payoutRequest = v.why; }); ui.toast('Request saved'); } })}>Request change</button></Row>
-            <Row title="PAN for TDS" sub="•••••1234F · verified" />
-            <Row title="Compensation agreement" sub="Signed 1 Apr 2026 · set by the platform" />
+            <Row first title="Bank account" sub={settings.payoutRequest ? `Request saved: ${settings.payoutRequest}` : 'Held by the platform, not on this website'}><button className="btn" onClick={() => ui.form({ title: 'Request a bank account change', submit: 'Save request', fields: [{ name: 'why', label: 'What should change?', type: 'textarea', required: true, placeholder: "Don't include full account numbers" }], onSubmit: (v) => { update((d) => { d.settings.payoutRequest = v.why; }); ui.toast('Request saved'); } })}>Request change</button></Row>
           </Card>
         </div>
       </div>

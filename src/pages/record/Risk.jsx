@@ -4,7 +4,6 @@ import { useStore, uid } from '../../data/Store';
 import { useActions } from '../../data/actions';
 import { Card, Empty, Icon, KV, Table, useUI } from '../../components/ui';
 import { TODAY, dm } from '../../lib/dates';
-import { SUPERVISOR } from '../../data/seed';
 
 const PLAN = [['signs', 'Warning signs'], ['coping', 'Coping steps'], ['people', 'People to contact'], ['numbers', 'Emergency numbers']];
 
@@ -24,9 +23,9 @@ export default function Risk() {
     onSubmit: (v) => { edit((x) => { x.risk.level = v.level; x.risk.reviewed = dm(TODAY); x.risk.by = act.me(); x.risk.history.unshift({ id: uid(), date: dm(TODAY), ...v }); x.safety = v.level !== 'Low'; }); ui.toast('Assessment saved'); }
   });
   const escalate = (type) => ui.form({
-    title: type, sub: `Recorded for ${SUPERVISOR}. This does not alert anyone yet, so phone them if it is urgent.`, submit: 'Record', danger: type === 'Urgent review',
+    title: type, sub: `Kept in this record. This does not alert anyone, so phone your supervisor if it is urgent.`, submit: 'Record', danger: type === 'Urgent review',
     fields: [{ name: 'text', label: 'What do they need to know?', type: 'textarea', required: true }],
-    onSubmit: (v) => { edit((x) => { x.risk.escalations.unshift({ id: uid(), date: dm(TODAY), type, text: v.text }); if (type === 'Urgent review') x.safety = true; }); ui.toast(`Recorded. Contact ${SUPERVISOR} directly.`); }
+    onSubmit: (v) => { edit((x) => { x.risk.escalations.unshift({ id: uid(), date: dm(TODAY), type, text: v.text }); if (type === 'Urgent review') x.safety = true; }); ui.toast(`Recorded. Contact your supervisor directly.`); }
   });
   const incident = () => ui.form({ title: 'Incident report', submit: 'Save report', danger: true, fields: [{ name: 'type', label: 'Type', type: 'select', options: ['Incident', 'Mandatory report', 'Emergency referral'] }, { name: 'text', label: 'What happened, and what did you do?', type: 'textarea', rows: 6, required: true }], onSubmit: (v) => { edit((x) => x.risk.incidents.unshift({ id: uid(), date: dm(TODAY), ...v })); } });
   const safetyPlan = () => ui.form({ title: risk.safetyPlan ? 'Edit safety plan' : 'Create safety plan', fields: PLAN.map(([k, label]) => ({ name: k, label, type: 'textarea', rows: 2, value: risk.safetyPlan?.[k] || (k === 'numbers' ? '112' : ''), required: true })), onSubmit: (v) => { edit((x) => { x.risk.safetyPlan = v; }); } });
@@ -38,7 +37,7 @@ export default function Risk() {
 
   return (
     <>
-      <div className="note lock row-c gap10"><Icon name="lock" size={16} /><span>Restricted record for you and your supervisor. Every view is logged. <button className="lk" onClick={() => showAccessLog(ui, state, c)}>View log</button></span></div>
+      <div className="note lock row-c gap10"><Icon name="lock" size={16} /><span>Restricted record. Only you can open it. Every view is logged. <button className="lk" onClick={() => showAccessLog(ui, state, c)}>View log</button></span></div>
       {due.length > 0 && <section className="alert"><Icon name="alert" size={20} /><div><strong>Safety follow-up due today.</strong> Review this page, then acknowledge.</div><button className="btn danger" onClick={acknowledge}>Acknowledge</button></section>}
       <Card><div className="hd"><div><span className="small muted">Current risk level · set by clinician</span><div className="wrap10"><b className={`lvl ${risk.level}`}>{risk.level}</b><span className="small muted2">{risk.reviewed ? `Last assessed ${risk.reviewed} by ${risk.by}` : 'No assessment recorded'}</span></div></div>
         <div className="wrap8"><button className="btn pri" onClick={assess}>Start risk assessment</button><button className="btn" onClick={() => escalate('Escalation to supervisor')}>Escalate to supervisor</button><button className="btn red" onClick={() => escalate('Urgent review')}>Request urgent review</button></div></div></Card>

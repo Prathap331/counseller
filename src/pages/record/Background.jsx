@@ -3,7 +3,7 @@ import { useAccessLog, useRecord } from './Record';
 import { useStore } from '../../data/Store';
 import { useActions, stamp } from '../../data/actions';
 import { Card, KV, useUI } from '../../components/ui';
-import { BACKGROUND_SECTIONS } from '../../data/seed';
+import { BACKGROUND_SECTIONS } from '../../data/people';
 
 function Section({ def, client }) {
   const [id, title, keys, restricted] = def;
@@ -42,7 +42,7 @@ export default function Background() {
     <>
       <nav aria-label="Background sections" className="wrap8">{BACKGROUND_SECTIONS.map(([id, t]) => <a key={id} href={`#${id}`} className="tb sm">{t.replace(' information', '').replace(' history', '')}</a>)}</nav>
       <div className="g2 g20">{BACKGROUND_SECTIONS.map((d) => <Section key={d[0]} def={d} client={c} />)}</div>
-      <span className="tiny muted">Restricted sections are for you and your supervisor. Every view is logged. <button className="lk" onClick={() => showAccessLog(ui, state, c)}>View log</button></span>
+      <span className="tiny muted">Only you can open this record. Every view is logged. <button className="lk" onClick={() => showAccessLog(ui, state, c)}>View log</button></span>
     </>
   );
 }

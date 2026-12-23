@@ -2,9 +2,9 @@ import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ACTIVE_KEY, useAuth } from './AuthProvider';
 
-const LIMIT = 15 * 60 * 1000;
+const LIMIT = 7 * 24 * 60 * 60 * 1000;
 
-// Signs out after 15 minutes without activity in any tab. Paused during a live session.
+// Signs out after 7 days without activity in any tab. Paused during a live session.
 export default function IdleGuard() {
   const { signOut } = useAuth();
   const inSession = useLocation().pathname.startsWith('/session/');

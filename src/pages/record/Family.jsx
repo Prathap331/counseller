@@ -2,15 +2,17 @@ import { useRef } from 'react';
 import { useRecord } from './Record';
 import { uid } from '../../data/Store';
 import { useActions } from '../../data/actions';
-import { Card, Empty, Pill, Table, readFile, useUI } from '../../components/ui';
+import { useAuth } from '../../auth/AuthProvider';
+import { MAX_FILE, openDocument, removeDocument, uploadDocument } from '../../lib/files';
+import { Card, Empty, Pill, Table, useUI } from '../../components/ui';
 import { TODAY, dm } from '../../lib/dates';
 
-const ACCESS = [['schedule', 'Schedule & join links'], ['messages', 'Messages with you'], ['summaries', 'Shared summaries & parent homework'], ['assessments', 'Assessment results']];
-const MAX_FILE = 750 * 1024;
+const ACCESS = [['schedule', 'Schedule & join links'], ['summaries', 'Goals, homework & shared summaries'], ['assessments', 'Assessment results']];
 
 export default function Family() {
   const c = useRecord();
   const act = useActions();
+  const { user } = useAuth();
   const ui = useUI();
   const file = useRef(null);
   const first = c.name.split(' ')[0];
@@ -34,9 +36,13 @@ export default function Family() {
     const f = e.target.files[0];
     e.target.value = '';
     if (!f) return;
-    if (f.size > MAX_FILE) { ui.toast('Files up to 750 KB can be stored in this browser.'); return; }
-    const data = await readFile(f);
-    edit((x) => x.documents.push({ id: uid(), name: f.name, when: dm(TODAY), data }));
+    if (f.size > MAX_FILE) { ui.toast('Choose a file up to 10 MB.'); return; }
+    ui.toast('Uploading…');
+    try {
+      const path = await uploadDocument(user.id, c.id, f);
+      edit((x) => x.documents.push({ id: uid(), name: f.name, when: dm(TODAY), path }));
+      ui.toast('Document uploaded');
+    } catch (err) { ui.toast(`Upload failed. ${err.message}`); }
   };
 
   return (
@@ -59,7 +65,7 @@ export default function Family() {
           <Card title="Parent observations" action={<button className="lk" onClick={observe}>+ Add</button>}>{c.observations.length === 0 && <Empty>None yet.</Empty>}{c.observations.map((o) => <div key={o.id} className="f14 lh"><div className="tiny muted">{o.meta}</div>{o.text}</div>)}</Card>
           <Card title="Documents">
             {c.documents.length === 0 && <Empty>None yet.</Empty>}
-            {c.documents.map((d) => <div key={d.id} className="kv2 bare dark">{d.data ? <a href={d.data} download={d.name}>{d.name}</a> : <span title="Sample entry, no file attached">{d.name}</span>}<span className="wrap8"><span className="muted">{d.when}</span>{d.data && <button className="lk" aria-label={`Remove ${d.name}`} onClick={() => edit((x) => { x.documents = x.documents.filter((y) => y.id !== d.id); })}>Remove</button>}</span></div>)}
+            {c.documents.map((d) => <div key={d.id} className="kv2 bare dark"><button className="lk" onClick={() => openDocument(d.path, d.name).catch((err) => ui.toast(err.message))}>{d.name}</button><span className="wrap8"><span className="muted">{d.when}</span><button className="lk" aria-label={`Remove ${d.name}`} onClick={() => { edit((x) => { x.documents = x.documents.filter((y) => y.id !== d.id); }); removeDocument(d.path); }}>Remove</button></span></div>)}
             <input ref={file} type="file" hidden onChange={upload} /><button className="btn" onClick={() => file.current.click()}>Upload document</button>
           </Card>
         </aside>

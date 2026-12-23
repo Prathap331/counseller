@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useProfile } from '../data/Profile';
 import { useStore } from '../data/Store';
 import { useAuth } from '../auth/AuthProvider';
-import { initials } from '../data/seed';
+import { initials } from '../data/people';
+import { makeSlots, slotHours, slotList } from '../data/slots';
 import { Avatar, useUI } from './ui';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const MODES = ['In person', 'Online'];
 const PHOTO_MAX = 1000;
 
 const object = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -15,21 +15,23 @@ const split = (text, by) => text.split(by).map((x) => x.trim()).filter(Boolean);
 
 const toForm = (r) => {
   const m = object(r.metrics);
-  const a = object(r.Availability);
+  const a = slotHours(r.Availability);
   return {
     name: r.name || '', qualification: r.qualification || '', bio: r.bio || '',
     years: m.years_experience ?? '', cases: m.cases_handled ?? '', parents: m.parents_counselled ?? '', age: m.age_group || '',
     programs: (r.specialist_programs || []).join(', '), training: (r.qualifications_training || []).join('\n'), languages: (r.languages || []).join(', '),
-    price: r.Price ?? '', days: a.days || [], from: a.from || '', to: a.to || '', modes: a.session_modes || []
+    price: r.Price ?? '', ...a
   };
 };
-// Unknown keys already in the JSON columns are kept.
+const hoursChanged = (f, r) => { const a = slotHours(r.Availability); return f.from !== a.from || f.to !== a.to || [...f.days].sort().join() !== [...a.days].sort().join(); };
+// Unknown keys already in metrics are kept.
 const toRow = (f, r) => ({
   name: f.name.trim(), qualification: f.qualification.trim() || null, bio: f.bio.trim() || null,
   metrics: { ...object(r.metrics), years_experience: num(f.years), cases_handled: num(f.cases), parents_counselled: num(f.parents), age_group: f.age.trim() || null },
   specialist_programs: split(f.programs, ','), qualifications_training: split(f.training, '\n'), languages: split(f.languages, ','),
   Price: num(f.price),
-  Availability: { ...object(r.Availability), days: DAYS.filter((d) => f.days.includes(d)), from: f.from || null, to: f.to || null, session_modes: MODES.filter((d) => f.modes.includes(d)) }
+  // Saved as one-hour slots. Left alone unless the days or hours were changed here.
+  Availability: hoursChanged(f, r) ? (f.days.length && f.from ? makeSlots(f.days, f.from, f.to) : null) : slotList(r.Availability).length ? r.Availability : null
 });
 
 async function shrink(file) {
@@ -52,8 +54,8 @@ function Editor({ row, save, onSaved, submit, children }) {
   const ui = useUI();
   const { state, update } = useStore();
   const { user } = useAuth();
-  // Practice name and mobile have no column in counseller_profiles, so they stay in this browser.
-  const [f, setF] = useState(() => ({ ...toForm(row), practice: state.profile.practice || '', mobile: state.profile.mobile || '' }));
+  // Practice name and mobile are private, so they are kept in counsellor_settings.
+  const [f, setF] = useState(() => ({ ...toForm(row), practice: state.profile.practice || 'My practice', mobile: state.profile.mobile || '' }));
   const [photo, setPhoto] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -76,6 +78,8 @@ function Editor({ row, save, onSaved, submit, children }) {
     e.preventDefault();
     if (!f.name.trim()) { setError('Enter your name.'); return; }
     if (Boolean(f.from) !== Boolean(f.to) || (f.from && f.from >= f.to)) { setError('Set both times, with the end after the start.'); return; }
+    if (Boolean(f.from) !== f.days.length > 0) { setError(f.from ? 'Choose the days you are available.' : 'Set the hours for your available days.'); return; }
+    if (f.from && !makeSlots(f.days, f.from, f.to).length) { setError('Available hours must be at least one hour.'); return; }
     setBusy(true);
     setError('');
     const problem = await save(toRow(f, row), photo?.blob);
@@ -106,7 +110,6 @@ function Editor({ row, save, onSaved, submit, children }) {
         {text('from', 'Available from', { type: 'time' })}{text('to', 'Available until', { type: 'time' })}
       </div>
       {checks('days', 'Available days', DAYS)}
-      {checks('modes', 'Sessions', MODES)}
       <label className="fl">Qualifications &amp; training (one per line)<textarea className="in" rows={3} value={f.training} onChange={set('training')} /></label>
       <label className="fl">Short bio<textarea className="in" rows={3} value={f.bio} onChange={set('bio')} /></label>
       {error && <div className="note bad" role="alert">{error}</div>}

@@ -5,13 +5,9 @@ import { useActions } from '../data/actions';
 import { Card, Dialog, Empty, Pill } from '../components/ui';
 import { PackageActions, RequestActions, Segments } from '../components/shared';
 import { LONG_MONTHS, TODAY, addDays, longDate, mins, mondayOf, parse, wd, wdm } from '../lib/dates';
-import { KIND, clientOf, endTime, hasMoveRequest, hoursOn, live, progressText, sessionLabel } from '../data/selectors';
+import { KIND, clientOf, draftsOf, endTime, hasMoveRequest, hoursOn, live, progressText, sessionLabel } from '../data/selectors';
 
-const START = 8;
 const HOUR = 56;
-const HOURS = Array.from({ length: 11 }, (_, i) => START + i);
-const top = (t) => ((mins(t) - START * 60) / 60) * HOUR + 2;
-const DAY_END = (START + HOURS.length) * 60;
 
 function rangeLabel(a, b) {
   const [x, y] = [parse(a), parse(b)];
@@ -29,7 +25,8 @@ function SessionDialog({ s, onClose }) {
     <Dialog title={sessionLabel(state, s)} sub={`${wdm(s.date)}, ${s.time}–${endTime(s)} · ${KIND[s.kind]} · ${progressText(state, s)}`} onClose={onClose}>
       <div className="wrap8">
         <Link className="btn" to={`/clients/${c.id}`}>Open record</Link>
-        {s.status === 'scheduled' && <><button className="btn" onClick={then(() => act.moveSession(s))}>Move</button><button className="btn red" onClick={then(() => act.cancelSession(s))}>Cancel session</button></>}
+        {s.status === 'scheduled' && s.date <= TODAY && <button className="btn" onClick={then(() => act.closeSession(s))}>Mark attendance</button>}
+        {s.status === 'scheduled' && <><button className="btn" onClick={() => act.copyJoinLink(s)}>Copy join link</button><button className="btn" onClick={then(() => act.moveSession(s))}>Move</button><button className="btn red" onClick={then(() => act.cancelSession(s))}>Cancel session</button></>}
         {s.status === 'done' && <button className="btn pri" onClick={() => act.writeNote(s)}>Session note</button>}
       </div>
       <div className="dlg-act"><button className="btn" onClick={onClose}>Close</button>{s.status === 'scheduled' && s.date === TODAY && <Link className="btn pri" to={`/session/${s.id}`}>Join</Link>}</div>
@@ -44,7 +41,15 @@ export default function Calendar() {
   const [view, setView] = useState('week');
   const [picked, setPicked] = useState(null);
   const monday = mondayOf(cursor);
-  const days = view === 'day' ? [cursor] : Array.from({ length: 6 }, (_, i) => addDays(monday, i));
+  const onDay = (d) => state.sessions.filter((s) => s.date === d && live(s));
+  // Sunday, and hours before 08:00 or after 19:00, appear only when something is booked then.
+  const days = view === 'day' ? [cursor] : Array.from({ length: onDay(addDays(monday, 6)).length ? 7 : 6 }, (_, i) => addDays(monday, i));
+  const shown = days.flatMap(onDay);
+  const START = Math.min(8, ...shown.map((s) => Math.floor(mins(s.time) / 60)));
+  const END = Math.max(19, ...shown.map((s) => Math.ceil((mins(s.time) + s.dur) / 60)));
+  const HOURS = Array.from({ length: END - START }, (_, i) => START + i);
+  const DAY_END = END * 60;
+  const top = (t) => ((mins(t) - START * 60) / 60) * HOUR + 2;
   const step = view === 'day' ? 1 : 7;
   const next = state.sessions.filter((s) => s.date === TODAY && s.status === 'scheduled').sort((a, b) => a.time.localeCompare(b.time))[0];
   const grid = { gridTemplateColumns: `56px repeat(${days.length}, minmax(0, 1fr))` };
@@ -70,7 +75,7 @@ export default function Calendar() {
         <button className="btn sq" aria-label={`Previous ${view}`} onClick={() => setCursor(addDays(cursor, -step))}>‹</button>
         <button className="btn" onClick={() => setCursor(TODAY)}>Today</button>
         <button className="btn sq" aria-label={`Next ${view}`} onClick={() => setCursor(addDays(cursor, step))}>›</button>
-        <span className="range">{view === 'day' ? longDate(cursor) : rangeLabel(days[0], days[5])}</span>
+        <span className="range">{view === 'day' ? longDate(cursor) : rangeLabel(days[0], days.at(-1))}</span>
         <Segments label="View" items={[['day', 'Day'], ['week', 'Week']]} value={view} onChange={setView} />
       </div>
 
@@ -89,8 +94,8 @@ export default function Calendar() {
                   return (
                     <div key={d} className={off ? 'day off' : 'day'}>
                       {!off && mins(hours[1]) < DAY_END && <div className="ev gb" style={{ top: top(hours[1]), height: ((DAY_END - mins(hours[1])) / 60) * HOUR - 2 }}>Outside hours</div>}
-                      {state.settings.gcal && state.busy.filter((b) => b.date === d).map((b) => <div key={b.time} className="ev gb" style={{ top: top(b.time), height: (b.dur / 60) * HOUR - 2 }}>{b.label}</div>)}
-                      {state.sessions.filter((s) => s.date === d && live(s)).map((s) => (
+                      {state.settings.gcal && state.busy.filter((b) => b.date === d && mins(b.time) + b.dur > START * 60 && mins(b.time) < DAY_END).map((b) => ({ ...b, from: Math.max(mins(b.time), START * 60), to: Math.min(mins(b.time) + b.dur, DAY_END) })).map((b) => <div key={b.time} className="ev gb" style={{ top: ((b.from - START * 60) / 60) * HOUR + 2, height: ((b.to - b.from) / 60) * HOUR - 2 }}>{b.label}</div>)}
+                      {onDay(d).map((s) => (
                         <button key={s.id} className={`ev ${tone(s)}`} style={{ top: top(s.time), height: (s.dur / 60) * HOUR + 1 }} onClick={() => setPicked(s)}>
                           <b>{s.time} {sessionLabel(state, s)}</b><br />{status(s)}
                         </button>
@@ -108,14 +113,13 @@ export default function Calendar() {
         </section>
 
         <aside className="c1 stack18">
-          {state.drafts.map((p) => (
+          {draftsOf(state).map((p) => (
             <Card key={p.id} className="hi" title="Package schedule to confirm" action={<Pill tone="good">Auto-drafted</Pill>}>
-              <div><strong>{clientOf(state, p.clientId).name}</strong> · {p.slots.length + 1} sessions · weekly<br /><span className="muted2">Client's preferred time: {p.pref}</span></div>
+              <div><strong>{clientOf(state, p.clientId).name}</strong> · {p.slots.length} sessions · weekly<br /><span className="muted2">{p.name}</span></div>
               <div className="slots">
-                <div><span>1 · {wdm(TODAY)}</span><b className="ok">16:00 · today</b></div>
                 {p.slots.map((s) => <div key={s.n} className={s.moved ? 'wt' : ''}><span>{s.n} · {wdm(s.date)}</span><span>{s.time}{s.moved && ` · ${s.moved}`}</span></div>)}
               </div>
-              <div className="quiet">On confirm, the remaining sessions are added to your calendar.</div>
+              <div className="quiet">On confirm, the sessions are added to your calendar and shown to the parent.</div>
               <PackageActions p={p} />
             </Card>
           ))}

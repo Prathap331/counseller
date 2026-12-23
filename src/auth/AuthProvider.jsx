@@ -14,9 +14,19 @@ export function AuthProvider({ children }) {
     if (!supabase) return undefined;
     let alive = true;
     supabase.auth.getSession()
-      .then(({ data }) => { if (alive) setSession(data.session); })
-      .finally(() => { if (alive) setLoading(false); });
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+      .then(({ data, error }) => {
+        // No connection while renewing the login, e.g. just after the computer wakes. The login is still saved and
+        // Supabase keeps trying, so wait for its next event rather than showing the login page.
+        if (!alive || error?.name === 'AuthRetryableFetchError') return;
+        setSession(data.session);
+        setLoading(false);
+      }, () => { if (alive) setLoading(false); });
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      if (event === 'INITIAL_SESSION') return; // getSession() above answers this, and says why there is none
+      if (event === 'SIGNED_OUT') localStorage.removeItem(ACTIVE_KEY); // or the next login would count as idle
+      setSession(next);
+      setLoading(false);
+    });
     return () => { alive = false; data.subscription.unsubscribe(); };
   }, []);
 

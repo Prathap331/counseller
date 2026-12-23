@@ -2,8 +2,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useStore } from '../data/Store';
 import { useActions } from '../data/actions';
 import { Card, Empty, Pill, useUI } from '../components/ui';
-import { TODAY, dm, wdm } from '../lib/dates';
-import { clientOf, openNotes, sessionLabel } from '../data/selectors';
+import { LONG_DAYS, TODAY, dm, wdm, weekday } from '../lib/dates';
+import { clientOf, draftsOf, openNotes, sessionLabel } from '../data/selectors';
 
 const TONE = { Overdue: 'bad', Today: 'warn', 'Co-sign': 'mute' };
 
@@ -13,6 +13,7 @@ export default function Todo() {
   const ui = useUI();
   const navigate = useNavigate();
   const notes = openNotes(state);
+  const drafts = draftsOf(state);
   const follow = state.followups.filter((f) => !f.done);
   const finish = (id) => { update((d) => { d.followups.find((f) => f.id === id).done = true; }); ui.toast('Follow-up completed'); };
 
@@ -40,8 +41,8 @@ export default function Todo() {
         })}
       </Card>
       <Card title="Package schedules to confirm">
-        {state.drafts.length === 0 && <Empty>Nothing to confirm.</Empty>}
-        {state.drafts.map((p) => <div key={p.id} className="item"><div className="grow">{clientOf(state, p.clientId).name} · {p.slots.length + 1} sessions, Mondays {p.slots[0].time}<div className="sub">Auto-drafted from the package · {p.slots.filter((s) => s.moved).length} changed</div></div><Link to="/calendar" className="btn pri">Review &amp; confirm</Link></div>)}
+        {drafts.length === 0 && <Empty>Nothing to confirm.</Empty>}
+        {drafts.map((p) => <div key={p.id} className="item"><div className="grow">{clientOf(state, p.clientId).name} · {p.slots.length} sessions, {LONG_DAYS[weekday(p.slots[0].date)]}s {p.slots[0].time}<div className="sub">Auto-drafted from the package · {p.slots.filter((s) => s.moved).length} changed</div></div><Link to="/calendar" className="btn pri">Review &amp; confirm</Link></div>)}
       </Card>
       <Card title="Follow-ups">
         {follow.length === 0 && <Empty>No follow-ups.</Empty>}

@@ -10,7 +10,7 @@ export const useProfile = () => useContext(ProfileCtx);
 
 const explain = (error) => {
   if (['42703', 'PGRST204', '42P10', '42501'].includes(error.code) || /row-level security|bucket not found/i.test(error.message)) {
-    return 'The database is not set up for profiles yet. Run supabase/counseller_profiles.sql in the Supabase SQL Editor, then try again.';
+    return 'The database is not set up for profiles yet. Run supabase/setup.sql in the Supabase SQL Editor, then try again.';
   }
   return error.message || "Couldn't reach the server. Try again.";
 };
@@ -21,12 +21,14 @@ const welcomeKey = (user) => `counsellor-erp:welcomed:${user.id}`;
 const needsWelcome = (user, row) => !row.qualification && !row.bio && !localStorage.getItem(welcomeKey(user));
 
 async function loadOrCreate(user) {
+  // Slots repeat weekly: dates that have passed move to next week. The profile still loads if this fails.
+  await supabase.rpc('roll_my_availability');
   const find = () => supabase.from(TABLE).select('*').eq('user_id', user.id).maybeSingle();
   const found = await find();
   if (found.error) throw found.error;
   if (found.data) return found.data;
   // handle_new_user() makes the row for email sign-ups. Google can't send signup_source, so a new
-  // Google account is moved here from user_profiles (supabase/claim_counsellor_signup.sql).
+  // Google account is moved here from user_profiles (claim_counsellor_signup in supabase/setup.sql).
   const claimed = await supabase.rpc('claim_counsellor_signup');
   if (claimed.error && claimed.error.code !== 'PGRST202') throw claimed.error; // PGRST202: SQL not run yet
   // Fallback for any other account without a row. It never replaces an existing one.

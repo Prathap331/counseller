@@ -29,7 +29,7 @@ export default function Overview() {
   const discharge = () => ui.form({
     title: `Discharge ${c.name}?`, sub: 'Upcoming sessions are cancelled and the record moves to Closed', submit: 'Discharge', danger: true,
     fields: [{ name: 'why', label: 'Reason and summary', type: 'textarea', required: true }],
-    onSubmit: (v) => { act.editClient(c.id, (x, d) => { x.status = 'closed'; x.state = 'Closed'; x.changes.unshift({ date: dm(TODAY), text: `Discharged. ${v.why}` }); d.sessions.forEach((s) => { if (s.clientId === c.id && s.status === 'scheduled') s.status = 'cancelled'; }); d.requests = d.requests.filter((q) => d.sessions.find((s) => s.id === q.sessionId)?.status === 'scheduled'); d.drafts = d.drafts.filter((p) => p.clientId !== c.id); }); ui.toast('Client discharged'); }
+    onSubmit: (v) => { act.editClient(c.id, (x, d) => { x.status = 'closed'; x.state = 'Closed'; x.changes.unshift({ date: dm(TODAY), text: `Discharged. ${v.why}` }); d.sessions.forEach((s) => { if (s.clientId === c.id && s.status === 'scheduled') s.status = 'cancelled'; }); d.requests = d.requests.filter((q) => d.sessions.find((s) => s.id === q.sessionId)?.status === 'scheduled'); d.packages.forEach((p) => { if (p.clientId === c.id && p.slots) { p.slots = null; p.status = 'scheduled'; } }); }); ui.toast('Client discharged'); }
   });
   const reopen = () => { act.editClient(c.id, (x) => { x.status = 'active'; x.state = 'Active'; x.changes.unshift({ date: dm(TODAY), text: 'Record reopened.' }); }); ui.toast('Record reopened'); };
 
@@ -44,7 +44,7 @@ export default function Overview() {
           {c.pkg?.base > 0 && <span className="small muted">{c.pkg.base} earlier session{c.pkg.base > 1 ? 's' : ''} completed</span>}
           {sessions.length === 0 && <Empty>No sessions yet.</Empty>}
           <div className="plan-grid">{sessions.map((s) => <div key={s.id} className={s.status !== 'scheduled' ? 'done' : s.id === next?.id ? 'cur' : ''}><b>{s.n ? `${s.n} · ` : ''}{LETTER[s.kind]}</b>{s.date === TODAY ? 'Today' : dm(s.date)}{s.status === 'done' ? ' ✓' : s.status === 'noshow' ? ' no-show' : ''}</div>)}</div>
-          <div className="hd small muted2"><span>{kinds.map((k) => `${LETTER[k]} ${KIND[k].toLowerCase()}`).join(' · ')}{c.pkg?.paid && ' · paid in full'}</span><div className="wrap8"><button className="btn" onClick={() => act.pickAndMove(c.id)}>Move a session</button><button className="btn" onClick={() => act.addSessions(c.id)}>Add sessions</button></div></div>
+          <div className="hd small muted2"><span>{kinds.map((k) => `${LETTER[k]} ${KIND[k].toLowerCase()}`).join(' · ')}{c.pkg && (c.pkg.paid ? ' · paid in full' : ' · payment pending')}</span><div className="wrap8"><button className="btn" onClick={() => act.pickAndMove(c.id)}>Move a session</button><button className="btn" onClick={() => act.addSessions(c.id)}>Add sessions</button></div></div>
         </Card>
         <Card title="Goals" action={<Link to="plan" className="strong f14">Plan &amp; goals</Link>}>
           {c.goals.length === 0 && <Empty>No goals yet.</Empty>}
