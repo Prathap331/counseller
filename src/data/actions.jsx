@@ -242,7 +242,7 @@ export function useActions() {
       const last = clientSessions(st(), clientId).filter((s) => s.status !== 'cancelled').at(-1);
       const size = (k) => (k.child_sessions || 0) + (k.parent_sessions || 0);
       ui.form({
-        title: 'Add a package', sub: `${c.name} · drafts one session a week and skips days that clash`, submit: 'Draft schedule',
+        title: 'Add a package', sub: `${c.name} · drafts one session a week and skips days that clash. The parent pays on FirstSkill before the next session.`, submit: 'Draft schedule',
         fields: [
           { name: 'id', label: 'Package', type: 'select', options: catalogue.map((k) => [k.id, `${k.package_name}${k.program ? ` · ${k.program}` : ''} · ${size(k)} sessions`]) },
           { name: 'date', label: 'First session', type: 'date', value: addDays(last && last.date > TODAY ? last.date : TODAY, 7), min: TODAY, required: true, half: true },

@@ -4,7 +4,7 @@ import { useStore } from '../../data/Store';
 import { useActions } from '../../data/actions';
 import { Bar, Card, Empty, Pill, useUI } from '../../components/ui';
 import { TODAY, dayOrToday, dm } from '../../lib/dates';
-import { KIND, clientSessions, nextSession, progressText } from '../../data/selectors';
+import { KIND, clientSessions, nextSession, payText, progressText } from '../../data/selectors';
 
 const LETTER = { child: 'C', parent: 'P', joint: 'J', individual: 'I', assessment: 'A' };
 
@@ -44,7 +44,7 @@ export default function Overview() {
           {c.pkg?.base > 0 && <span className="small muted">{c.pkg.base} earlier session{c.pkg.base > 1 ? 's' : ''} completed</span>}
           {sessions.length === 0 && <Empty>No sessions yet.</Empty>}
           <div className="plan-grid">{sessions.map((s) => <div key={s.id} className={s.status !== 'scheduled' ? 'done' : s.id === next?.id ? 'cur' : ''}><b>{s.n ? `${s.n} · ` : ''}{LETTER[s.kind]}</b>{s.date === TODAY ? 'Today' : dm(s.date)}{s.status === 'done' ? ' ✓' : s.status === 'noshow' ? ' no-show' : ''}</div>)}</div>
-          <div className="hd small muted2"><span>{kinds.map((k) => `${LETTER[k]} ${KIND[k].toLowerCase()}`).join(' · ')}{c.pkg && (c.pkg.paid ? ' · paid in full' : ' · payment pending')}</span><div className="wrap8"><button className="btn" onClick={() => act.pickAndMove(c.id)}>Move a session</button><button className="btn" onClick={() => act.addSessions(c.id)}>Add sessions</button></div></div>
+          <div className="hd small muted2"><span>{kinds.map((k) => `${LETTER[k]} ${KIND[k].toLowerCase()}`).join(' · ')}{c.pkg && ` · ${payText(c.pkg).toLowerCase()}`}</span><div className="wrap8"><button className="btn" onClick={() => act.pickAndMove(c.id)}>Move a session</button><button className="btn" onClick={() => act.addSessions(c.id)}>Add sessions</button></div></div>
         </Card>
         <Card title="Goals" action={<Link to="plan" className="strong f14">Plan &amp; goals</Link>}>
           {c.goals.length === 0 && <Empty>No goals yet.</Empty>}

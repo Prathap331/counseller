@@ -100,6 +100,9 @@ export function statsOf(st, slots) {
   };
 }
 
+// Whether the parent has paid for a package on FirstSkill. "Received" is waiting for Razorpay to confirm it to the backend.
+export const payText = (k) => (k.paid ? 'Paid' : k.reported ? 'Payment received' : 'Payment pending');
+
 // Completed sessions at the counsellor's price, by month, newest first. A session is paid once a payout covers its date.
 export function earningsOf(st, price) {
   const done = st.sessions.filter((s) => s.status === 'done').sort(byTime).reverse();

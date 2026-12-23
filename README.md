@@ -20,6 +20,9 @@ and can be run again safely. It expects the FirstSkill tables (`bookings`, `chil
 
 **Chat:** then run `supabase/chat.sql` the same way. It adds the chat table and its access rules, and changes nothing else.
 
+**Package payments:** then run `supabase/packages.sql`. It works out what each package costs, lets the parent pay for it on FirstSkill,
+and holds back the sessions you book until it's paid. The first session, and any the parent booked and paid for, are never held back.
+
 **Authentication > URL Configuration**
 - Site URL: leave it as it is; FirstSkill uses the same project
 - Redirect URLs: `http://localhost:3000/**` and `https://counseller.firstskill.in/**`
@@ -52,7 +55,7 @@ When deploying, send every path to `index.html` so deep links and `/auth/callbac
 - A FirstSkill booking is a row in `bookings`. Its child becomes a client here, and sessions booked here are rows there too.
 - `counseller_profiles.bookings` lists the taken slots. The database works it out from `bookings`.
 - Clinical records and notes are in their own tables, which only that counsellor can read. Signed notes are locked.
-- Your backend, not the website, sets `client_packages.paid` and adds rows to `counsellor_payouts`.
+- Your backend, not the website, sets `payments.status` to `paid`, which marks the package paid (`client_packages.paid`), and adds rows to `counsellor_payouts`.
 
 ## Not built yet
 

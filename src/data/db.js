@@ -87,7 +87,7 @@ function sessionOf(b, client) {
   };
 }
 
-const packageOf = (k) => ({ id: k.id, clientId: k.client_id, packageId: k.package_id, name: k.name, total: k.total, base: 0, price: k.session_price, paid: k.paid, summary: k.summary || '', validIso: k.valid_until, validUntil: k.valid_until ? dm(k.valid_until) : '', slots: k.slots, status: k.status, bought: dm(dateIn(k.created_at)), boughtIso: dateIn(k.created_at) });
+const packageOf = (k) => ({ id: k.id, clientId: k.client_id, packageId: k.package_id, name: k.name, total: k.total, base: 0, price: k.session_price, amount: k.amount ?? null, paid: k.paid, reported: Boolean(k.reported_at), summary: k.summary || '', validIso: k.valid_until, validUntil: k.valid_until ? dm(k.valid_until) : '', slots: k.slots, status: k.status, bought: dm(dateIn(k.created_at)), boughtIso: dateIn(k.created_at) });
 
 const HOURS = { week: ['09:00', '19:00'], sat: ['09:00', '13:00'] };
 

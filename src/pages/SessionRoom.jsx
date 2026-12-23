@@ -6,6 +6,7 @@ import { Avatar, Dialog, Icon, useUI } from '../components/ui';
 import Video from '../components/Video';
 import { useMedia } from '../components/useMedia';
 import { hostCall } from '../lib/call';
+import { supabase } from '../lib/supabase';
 import { clock, dayOrToday } from '../lib/dates';
 import { initials } from '../data/people';
 import { KIND, clientOf, endTime, nextSession, noteFor, progressText } from '../data/selectors';
@@ -73,6 +74,15 @@ export default function SessionRoom() {
     call.current = hostCall(sessionId, setRoom);
     return () => { call.current?.close(); call.current = null; };
   }, [sessionId, canHost]);
+  // The parent can't join until their package is paid. Asked again every so often, as they may be paying now.
+  const [unpaid, setUnpaid] = useState(false);
+  useEffect(() => {
+    if (!canHost) return undefined;
+    const check = () => supabase.rpc('session_is_locked', { ref: sessionId }).then(({ data }) => setUnpaid(data === true));
+    check();
+    const t = setInterval(check, 15000);
+    return () => clearInterval(t);
+  }, [sessionId, canHost]);
   const [audio, video] = [media.stream?.getAudioTracks()[0], (media.screen || media.stream)?.getVideoTracks()[0]];
   useEffect(() => { call.current?.setTrack('audio', audio); }, [audio, canHost]);
   useEffect(() => { call.current?.setTrack('video', video); }, [video, canHost]);
@@ -88,6 +98,7 @@ export default function SessionRoom() {
   return (
     <div className="room">
       <header><div className="grow"><b className="f17">{client.name} · {KIND[session.kind]} session</b><div>{progressText(state, session)} · {session.time}–{endTime(session)} · <strong>{elapsed} elapsed</strong></div></div><button className="w-btn line" onClick={() => act.copyJoinLink(session)}>Copy join link</button><span className="chip-d">Not recorded</span></header>
+      {unpaid && !room.guests.length && <div role="status" className="wait-bar"><span className="grow"><b>Package not paid yet.</b> {client.name} can join once it’s paid on FirstSkill.</span></div>}
       {waiting && <div role="status" className="wait-bar"><span className="grow"><b>{waiting.name}</b> is in the waiting room. Check you know who this is.</span><button className="w-btn" onClick={() => call.current.admit(waiting.id)}>Admit</button><button className="w-btn line" onClick={() => setLater([...later, waiting.id])}>Keep waiting</button></div>}
       <div className="room-main">
         <div className={people.length > 1 || media.screen ? 'tiles two' : 'tiles'}>

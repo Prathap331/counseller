@@ -7,7 +7,7 @@ import { useMedia } from '../components/useMedia';
 import Video from '../components/Video';
 import { Icon, Logo } from '../components/ui';
 
-const MESSAGE = { missing: "This link isn't right. Ask your counsellor for a new one.", closed: 'This session has ended or was cancelled.', offline: "Couldn't reach the server. Check your connection and reload the page." };
+const MESSAGE = { missing: "This link isn't right. Ask your counsellor for a new one.", closed: 'This session has ended or was cancelled.', unpaid: 'The package for this session hasn’t been paid yet. Please log in to FirstSkill, open My account and pay for it, then open this link again.', offline: "Couldn't reach the server. Check your connection and reload the page." };
 
 // The page a parent or client opens from the join link. No login: the link itself is the key, and the counsellor lets them in.
 export default function Join() {
@@ -27,10 +27,11 @@ export default function Join() {
   useEffect(() => { if (state === 'ended') stop(); }, [state]);
 
   useEffect(() => {
-    supabase.rpc('session_info', { ref: sessionId }).then(({ data, error }) => {
+    Promise.all([supabase.rpc('session_info', { ref: sessionId }), supabase.rpc('session_is_locked', { ref: sessionId })]).then(([{ data, error }, locked]) => {
       if (error) setProblem(error.code === '22P02' ? 'missing' : 'offline');
       else if (!data?.length) setProblem('missing');
       else if (data[0].status !== 'scheduled') setProblem('closed');
+      else if (locked.data === true) setProblem('unpaid');
       else setInfo(data[0]);
     });
     return () => call.current?.close();

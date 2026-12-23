@@ -5,7 +5,7 @@ import { useStore } from '../../data/Store';
 import { useActions } from '../../data/actions';
 import { Bar, Card, Empty, Pill, Table } from '../../components/ui';
 import { TODAY, dayOrToday } from '../../lib/dates';
-import { KIND, clientSessions, doneCount, noteFor } from '../../data/selectors';
+import { KIND, clientSessions, doneCount, noteFor, payText, rupees } from '../../data/selectors';
 import { NOTE_STATUS } from './Notes';
 
 const RECENT = 4;
@@ -20,13 +20,13 @@ export default function Schedule() {
   const hidden = all ? 0 : Math.max(0, past.length - RECENT);
   const rows = list.filter((s) => !past.slice(0, hidden).includes(s));
   const done = doneCount(state, c);
-  const paid = (s) => { const k = s.n && state.packages.find((x) => x.id === s.pkgId); return k ? (k.paid ? 'Paid' : 'Payment pending') : s.bookedBy === 'parent' ? 'Booked by parent' : 'Not in package'; };
+  const paid = (s) => { const k = s.n && state.packages.find((x) => x.id === s.pkgId); return k ? payText(k) : s.bookedBy === 'parent' ? 'Booked by parent' : 'Not in package'; };
   const status = (s) => ({ done: s.movedFrom ? `Attended · moved from ${s.movedFrom}` : 'Attended', noshow: 'No-show', cancelled: 'Cancelled' }[s.status] || (s.movedFrom ? `Moved from ${s.movedFrom}` : 'Scheduled'));
 
   return (
     <>
       <div className="cols stretch">
-        {c.pkg ? <Card className="c2w" title={`Package · ${c.pkg.name}`} action={<div className="wrap8"><Pill tone={c.pkg.paid ? 'good' : 'warn'}>{c.pkg.paid ? 'Paid in full' : 'Payment pending'}</Pill>{done >= c.pkg.total && <button className="btn" onClick={() => act.assignPackage(c.id)}>Renew</button>}</div>}>
+        {c.pkg ? <Card className="c2w" title={`Package · ${c.pkg.name}`} action={<div className="wrap8"><Pill tone={c.pkg.paid || c.pkg.reported ? 'good' : 'warn'}>{payText(c.pkg)}{c.pkg.amount ? ` · ${rupees(c.pkg.amount)}` : ''}</Pill>{done >= c.pkg.total && <button className="btn" onClick={() => act.assignPackage(c.id)}>Renew</button>}</div>}>
           <div className="nums4"><div><b>{c.pkg.total}</b>sessions in package</div><div><b>{done}</b>completed</div><div><b>{c.pkg.total - done}</b>remaining</div><div><b>{c.pkg.validUntil || '—'}</b>package valid until</div></div>
           <Bar pct={(done / c.pkg.total) * 100} />{c.pkg.summary && <div className="small muted2">{c.pkg.summary}</div>}
         </Card> : <Card className="c2w" title="Package" action={<button className="btn" onClick={() => act.assignPackage(c.id)}>Add package</button>}><Empty>No package. Sessions are booked one at a time.</Empty></Card>}
@@ -46,7 +46,7 @@ export default function Schedule() {
                 <td className="muted">{s.n || '—'}</td><td>{dayOrToday(s.date)} · {s.time}</td><td>{KIND[s.kind]}</td>
                 <td className={s.status === 'done' ? 'ok' : s.status === 'scheduled' && !s.movedFrom ? '' : 'wt'}>{status(s)}</td>
                 <td className={st ? (st[0] === 'good' ? 'ok' : 'wt') : 'muted'}>{st ? st[1] : s.status === 'done' ? 'Not started' : '—'}</td>
-                <td className={paid(s) === 'Paid' ? 'ok' : 'muted'}>{paid(s)}</td>
+                <td className={['Paid', 'Payment received'].includes(paid(s)) ? 'ok' : 'muted'}>{paid(s)}</td>
                 <td><div className="wrap12">
                   {s.status === 'done' && <button className="lk" onClick={() => act.writeNote(s)}>{!note ? 'Write note' : st[0] === 'good' ? 'View note' : 'Finish note'}</button>}
                   {upcoming && s.date === TODAY && <Link to={`/session/${s.id}`} className="strong">Join</Link>}
